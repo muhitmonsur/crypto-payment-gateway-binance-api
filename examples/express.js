@@ -1,12 +1,12 @@
 /**
  * Express example — create payment + webhook notify
  *
- * npm i express @payerurl/binance-crypto-instant-payout-nodejs
+ * npm i express @muhitmonsur/crypto-payment-gateway-binance-api
  * OR: npm i express && npm link from this package folder
  */
 
 import express from 'express';
-import { Payerurl } from '@payerurl/binance-crypto-instant-payout-nodejs';
+import { Payerurl } from '@muhitmonsur/crypto-payment-gateway-binance-api';
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));

@@ -63,13 +63,13 @@ pnpm add @muhitmonsur/crypto-payment-gateway-binance-api
 ES modules and TypeScript:
 
 ```js
-import { Payerurl } from 'crypto-payment-gateway-binance-api';
+import { Payerurl } from '@muhitmonsur/crypto-payment-gateway-binance-api';
 ```
 
 CommonJS:
 
 ```js
-const { Payerurl } = require('crypto-payment-gateway-binance-api');
+const { Payerurl } = require('@muhitmonsur/crypto-payment-gateway-binance-api');
 ```
 
 ---
@@ -116,7 +116,7 @@ if (!PAYERURL_PUBLIC_KEY || !PAYERURL_SECRET_KEY) {
 ## Quick start
 
 ```js
-import { Payerurl } from 'crypto-payment-gateway-binance-api';
+import { Payerurl } from '@muhitmonsur/crypto-payment-gateway-binance-api';
 
 const payerurl = new Payerurl({
   publicKey: process.env.PAYERURL_PUBLIC_KEY,
@@ -185,7 +185,7 @@ Every callback is rejected until both API keys are configured, and the signature
 
 ```js
 import express from 'express';
-import { Payerurl } from 'crypto-payment-gateway-binance-api';
+import { Payerurl } from '@muhitmonsur/crypto-payment-gateway-binance-api';
 
 const app = express();
 app.use(express.urlencoded({ extended: true }));
@@ -222,11 +222,16 @@ app.post('/api/payerurl/notify', (req, res) => {
     body: req.body,
   });
 
+  if (result.cancelled) {
+    // signature verified: cancel result.payload.order_id if it is an unpaid PayerURL order
+    return res.json({ status: 20000, message: 'Order Cancelled' });
+  }
+
   if (!result.ok) {
     return res.status(400).json({ status: result.status, message: result.message });
   }
 
-  // update order: result.payload.order_id
+  // update order: result.payload.order_id (only unpaid PayerURL orders; check the amount)
   return res.json({ status: result.status, message: result.payload });
 });
 
@@ -258,7 +263,7 @@ async function payWithCrypto(order) {
 
 ```ts
 // app/api/pay/route.ts
-import { Payerurl } from 'crypto-payment-gateway-binance-api';
+import { Payerurl } from '@muhitmonsur/crypto-payment-gateway-binance-api';
 import { NextResponse } from 'next/server';
 
 const payerurl = new Payerurl({
@@ -284,7 +289,7 @@ export async function POST(req: Request) {
 
 ```ts
 // app/api/payerurl/notify/route.ts
-import { Payerurl } from 'crypto-payment-gateway-binance-api';
+import { Payerurl } from '@muhitmonsur/crypto-payment-gateway-binance-api';
 import { NextResponse } from 'next/server';
 
 const payerurl = new Payerurl({
@@ -304,6 +309,11 @@ export async function POST(req: Request) {
     body,
   });
 
+  if (result.cancelled) {
+    // signature verified: cancel result.payload.order_id if it is an unpaid PayerURL order
+    return NextResponse.json({ status: 20000, message: 'Order Cancelled' });
+  }
+
   if (!result.ok) {
     return NextResponse.json(
       { status: result.status, message: result.message },
@@ -320,7 +330,7 @@ export async function POST(req: Request) {
 
 ```ts
 import { Injectable } from '@nestjs/common';
-import { Payerurl } from 'crypto-payment-gateway-binance-api';
+import { Payerurl } from '@muhitmonsur/crypto-payment-gateway-binance-api';
 
 @Injectable()
 export class PaymentService {
@@ -352,7 +362,7 @@ export class PaymentService {
 | `apiUrl` | string | No | Default `https://api-v2.payerurl.com/api/payment` |
 | `fetch` | function | No | Custom Fetch-compatible transport |
 
-The constructor throws if either API key is missing. Keep both credentials in server-side environment variables; never send the secret key to a browser.
+The constructor throws if either API key is missing or blank. Keep both credentials in server-side environment variables; never send the secret key to a browser.
 
 ### `payment(request)`
 
@@ -452,9 +462,9 @@ MIT
 
 ### 🌐 Description
 
-This SDK, powered by [PayerURL](https://payerurl.com), is a **non-custodial** crypto payment gateway that connects WooCommerce directly to your wallets. Payments receive in your wallet instantly, with no middlemen.
+This SDK, powered by [PayerURL](https://payerurl.com), is a **non-custodial** crypto payment gateway that connects your Node.js app directly to your wallets. Payments arrive in your wallet instantly, with no middlemen.
 
-With **XPUB (Extended Public Key)** support, the plugin can rotate through unlimited receiving addresses. This suits high-volume stores, crypto exchanges, and enterprise merchants.
+With **XPUB (Extended Public Key)** support, PayerURL can rotate through unlimited receiving addresses. This suits high-volume stores, crypto exchanges, and enterprise merchants.
 
 ### ⚙️ How It Works
 
@@ -462,7 +472,7 @@ With **XPUB (Extended Public Key)** support, the plugin can rotate through unlim
 2. Your fiat price (USD, EUR, GBP, JPY, CAD, AUD and 160+ more) is converted at the **live exchange rate**.
 3. The customer pays on-chain or with Binance Pay.
 4. Once the payment is confirmed, funds are credited **instantly to your wallet**.
-5. The WooCommerce order moves to **Processing** automatically through the API webhook. No manual steps are needed.
+5. PayerURL calls your `notify_url`. Verify it with `verifyWebhook()` and mark the order as paid. No manual steps are needed.
 
 ---
 
@@ -493,14 +503,10 @@ With **XPUB (Extended Public Key)** support, the plugin can rotate through unlim
 | 🚫 **No bank account needed** | Accept crypto with no traditional banking setup |
 | 💳 **Buy crypto with card or bank** | Customers can pay with Visa, Mastercard, credit/debit card or bank transfer. It is auto-converted to crypto for you |
 | ⏳ **Pay Later** | Flexible payment timing for customers |
-| ➗ **Auto partial-payment handling** | Order is marked *Processing* when ≥ 90% of the payment is received |
 | 🏷️ **Crypto discounts** | Offer crypto-specific discounts to encourage on-chain payments |
 | 📈 **Live exchange rate** | Real-time crypto/fiat conversion at checkout |
-| 🧱 **WooCommerce Blocks compatible** | Fully supports the modern checkout blocks |
-| 🚀 **HPOS compatible** | Ready for WooCommerce High-Performance Order Storage |
-| 🌍 **5 languages** | English, Spanish, Russian, Arabic and Portuguese |
-| ⚡ **Easy API key setup** | One-click credential check and save |
-| 📖 **Free & open source** | No hidden fees on the plugin itself |
+| 🟢 **Node.js & TypeScript** | ESM and CommonJS builds with type definitions, for Express, Next.js, NestJS and more |
+| 📖 **Free & open source** | MIT licensed, no hidden fees in the SDK |
 
 ---
 
@@ -520,4 +526,4 @@ With **XPUB (Extended Public Key)** support, the plugin can rotate through unlim
 
 ## 🏷️ Keywords
 
-`crypto payment` `bitcoin payment laravel` `binance payment gateway` `usdt payment laravel` `usdc payment laravel` `crypto checkout laravel` `binance qr code laravel`  `binance pay api` `laravel crypto gateway` `best crypto payment gateway` `fiat to crypto payment gateway` `cryptocurrency payment gateway`
+`crypto payment` `bitcoin payment nodejs` `binance payment gateway` `usdt payment nodejs` `usdc payment nodejs` `crypto checkout nodejs` `binance qr code nodejs`  `binance pay api` `nodejs crypto gateway` `best crypto payment gateway` `fiat to crypto payment gateway` `cryptocurrency payment gateway`
