@@ -1,6 +1,6 @@
 {
   "name": "@muhitmonsur/crypto-payment-gateway-binance-api",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "access": "public",
   "description": "Crypto payment gateway SDK and Binance API for Node.js frameworks",
   "keywords": [
@@ -31,6 +31,7 @@
   "files": [
     "dist",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "scripts": {
