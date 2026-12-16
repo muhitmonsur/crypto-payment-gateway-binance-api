@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.10
+
+### Documentation
+
+- Import examples now use the published package name, `@muhitmonsur/crypto-payment-gateway-binance-api`. The unscoped name in earlier examples does not exist on npm.
+- The Express example file imported a package name that does not exist; it now uses the published name.
+- The Express and Next.js webhook examples now handle a verified cancellation (`result.cancelled`) instead of answering it with HTTP 400.
+- The description and feature list no longer mention WooCommerce or plugin-only features, and the keywords say Node.js instead of Laravel.
+
 ## 1.0.9
 
 ### Security
