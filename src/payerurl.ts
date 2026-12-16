@@ -23,7 +23,7 @@ export class Payerurl {
   private readonly fetch: typeof globalThis.fetch;
 
   constructor(config: PayerurlConfig) {
-    if (!config?.publicKey || !config?.secretKey) {
+    if (!isConfiguredKey(config?.publicKey) || !isConfiguredKey(config?.secretKey)) {
       throw new Error(
         'Payerurl requires publicKey and secretKey. Get them at https://dash.payerurl.com/profile/get-api-credentials'
       );
@@ -139,36 +139,75 @@ export class Payerurl {
    * Use on your notify_url endpoint (Express, Next.js API route, NestJS, etc.).
    */
   verifyWebhook(input: WebhookVerifyInput): WebhookResult {
+    // Refuse every callback while either credential is unset. Verifying
+    // against an empty HMAC key would let anyone forge a valid signature.
+    if (!isConfiguredKey(this.publicKey) || !isConfiguredKey(this.secretKey)) {
+      return {
+        ok: false,
+        status: 2030,
+        message: 'Payerurl credentials are not configured',
+      };
+    }
+
     const auth = parseAuthToken(input.authorization, input.authStr);
 
     if (!auth) {
       return { ok: false, status: 2030, message: 'Authorization not found' };
     }
 
-    if (auth.publicKey !== this.publicKey) {
+    if (!auth.publicKey || !auth.signature) {
+      return { ok: false, status: 2030, message: 'Authorization not valid' };
+    }
+
+    if (!safeEqual(auth.publicKey, this.publicKey)) {
       return { ok: false, status: 2030, message: "Public key doesn't match" };
     }
 
+    const body = input.body ?? {};
+
+    // Sign with the same field set as the Laravel NotifyController (raw body values).
+    // The signature is checked before any status is handled, so cancellations
+    // are verified too.
+    const signData: Record<string, unknown> = {
+      order_id: body.order_id,
+      ext_transaction_id: body.ext_transaction_id,
+      transaction_id: body.transaction_id,
+      status_code: body.status_code,
+      note: body.note,
+      confirm_rcv_amnt: body.confirm_rcv_amnt,
+      confirm_rcv_amnt_curr: body.confirm_rcv_amnt_curr,
+      coin_rcv_amnt: body.coin_rcv_amnt,
+      coin_rcv_amnt_curr: body.coin_rcv_amnt_curr,
+      txn_time: body.txn_time,
+    };
+
+    const query = buildQueryString(signData);
+    const expected = signPayload(query, this.secretKey);
+
+    if (!safeEqual(expected, auth.signature)) {
+      return { ok: false, status: 2030, message: 'Signature not matched' };
+    }
+
     const payload: WebhookPayload = {
-      order_id: String(input.body.order_id ?? ''),
+      order_id: String(body.order_id ?? ''),
       ext_transaction_id:
-        input.body.ext_transaction_id !== undefined
-          ? String(input.body.ext_transaction_id)
+        body.ext_transaction_id !== undefined
+          ? String(body.ext_transaction_id)
           : undefined,
-      transaction_id: String(input.body.transaction_id ?? ''),
-      status_code: input.body.status_code as number | string,
-      note: input.body.note !== undefined ? String(input.body.note) : undefined,
-      confirm_rcv_amnt: input.body.confirm_rcv_amnt as string | number | undefined,
+      transaction_id: String(body.transaction_id ?? ''),
+      status_code: body.status_code as number | string,
+      note: body.note !== undefined ? String(body.note) : undefined,
+      confirm_rcv_amnt: body.confirm_rcv_amnt as string | number | undefined,
       confirm_rcv_amnt_curr:
-        input.body.confirm_rcv_amnt_curr !== undefined
-          ? String(input.body.confirm_rcv_amnt_curr)
+        body.confirm_rcv_amnt_curr !== undefined
+          ? String(body.confirm_rcv_amnt_curr)
           : undefined,
-      coin_rcv_amnt: input.body.coin_rcv_amnt as string | number | undefined,
+      coin_rcv_amnt: body.coin_rcv_amnt as string | number | undefined,
       coin_rcv_amnt_curr:
-        input.body.coin_rcv_amnt_curr !== undefined
-          ? String(input.body.coin_rcv_amnt_curr)
+        body.coin_rcv_amnt_curr !== undefined
+          ? String(body.coin_rcv_amnt_curr)
           : undefined,
-      txn_time: input.body.txn_time as string | number | undefined,
+      txn_time: body.txn_time as string | number | undefined,
     };
 
     if (!payload.transaction_id) {
@@ -182,32 +221,17 @@ export class Payerurl {
     const statusCode = Number(payload.status_code);
 
     if (statusCode === 20000) {
-      return { ok: false, status: 20000, message: 'Order Cancelled' };
+      return {
+        ok: false,
+        status: 20000,
+        message: 'Order Cancelled',
+        cancelled: true,
+        payload,
+      };
     }
 
     if (statusCode !== 200) {
       return { ok: false, status: 2050, message: 'Order not complete' };
-    }
-
-    // Sign with the same field set as the Laravel NotifyController (raw body values)
-    const signData: Record<string, unknown> = {
-      order_id: input.body.order_id,
-      ext_transaction_id: input.body.ext_transaction_id,
-      transaction_id: input.body.transaction_id,
-      status_code: input.body.status_code,
-      note: input.body.note,
-      confirm_rcv_amnt: input.body.confirm_rcv_amnt,
-      confirm_rcv_amnt_curr: input.body.confirm_rcv_amnt_curr,
-      coin_rcv_amnt: input.body.coin_rcv_amnt,
-      coin_rcv_amnt_curr: input.body.coin_rcv_amnt_curr,
-      txn_time: input.body.txn_time,
-    };
-
-    const query = buildQueryString(signData);
-    const expected = signPayload(query, this.secretKey);
-
-    if (!safeEqual(expected, auth.signature)) {
-      return { ok: false, status: 2030, message: 'Signature not matched' };
     }
 
     return {
@@ -217,6 +241,10 @@ export class Payerurl {
       payload,
     };
   }
+}
+
+function isConfiguredKey(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
 }
 
 export default Payerurl;

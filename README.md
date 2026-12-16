@@ -165,10 +165,17 @@ if (result.ok) {
   const { order_id, transaction_id } = result.payload;
   // mark order paid
   res.json({ status: 2040, message: result.payload });
+} else if (result.cancelled) {
+  // signature verified, payment was cancelled: result.payload.order_id
+  res.json({ status: 20000, message: 'Order Cancelled' });
 } else {
   res.status(400).json({ status: result.status, message: result.message });
 }
 ```
+
+Every callback is rejected until both API keys are configured, and the signature is checked before any status is handled, so cancellations are verified too. Only act on a cancellation when `result.cancelled` is `true`, never on `result.status` alone.
+
+> **Important:** when you update an order, only change orders that were placed with PayerURL, and check that the received amount (`confirm_rcv_amnt`) matches the order total. Never change an order that was paid with another payment method, or one that is already paid.
 
 ---
 
@@ -382,6 +389,8 @@ Each `orderItems` entry accepts:
 
 **Success:** `{ ok: true, status: 2040, payload }`
 
+**Verified cancellation:** `{ ok: false, status: 20000, cancelled: true, payload }`
+
 **Failure:** `{ ok: false, status, message }`
 
 | Input | Required | Description |
@@ -397,7 +406,7 @@ Application status codes returned by webhook verification:
 | `2040` | Signature is valid and the order is complete |
 | `2030` | Authorization, public key, or signature validation failed |
 | `2050` | Required order data is missing or the order is not complete |
-| `20000` | Order was cancelled |
+| `20000` | Order was cancelled (signature verified; `cancelled: true`) |
 
 Only fulfill an order when `result.ok === true`. Store the `transaction_id` and make webhook processing idempotent so a repeated callback cannot fulfill an order twice.
 

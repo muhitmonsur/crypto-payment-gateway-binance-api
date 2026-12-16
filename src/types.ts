@@ -90,6 +90,20 @@ export interface WebhookFailure {
   ok: false;
   status: number;
   message: string;
+  cancelled?: undefined;
+  payload?: undefined;
 }
 
-export type WebhookResult = WebhookSuccess | WebhookFailure;
+/**
+ * A correctly signed cancellation (status_code 20000).
+ * Only returned after the signature has been verified.
+ */
+export interface WebhookCancelled {
+  ok: false;
+  status: 20000;
+  message: 'Order Cancelled';
+  cancelled: true;
+  payload: WebhookPayload;
+}
+
+export type WebhookResult = WebhookSuccess | WebhookCancelled | WebhookFailure;

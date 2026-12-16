@@ -18,5 +18,6 @@ export type {
   WebhookVerifyInput,
   WebhookSuccess,
   WebhookFailure,
+  WebhookCancelled,
   WebhookResult,
 } from './types.js';
